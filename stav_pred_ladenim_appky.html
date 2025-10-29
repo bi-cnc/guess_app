@@ -1,0 +1,1060 @@
+
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hádej zemi podle HDP</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        /* --- ZÁKLADNÍ STYLY KONTEJNERU --- */
+        /* --- TITULEK + PODTITULEK --- */
+            .title-wrapper {
+                text-align: center;
+                margin-bottom: 20px;
+                animation: fadeIn 0.6s ease-out; /* jemný fade-in při načtení */
+            }
+
+            .title-wrapper h2 {
+                font-size: 1.8rem;
+                color: #222;
+                margin-bottom: 8px;
+            }
+
+            .chart-subtitle {
+                font-size: 1.2rem;
+                color: #666;
+                font-weight: 400;
+                letter-spacing: 0.3px;
+                margin: 0;
+            }
+
+            /* --- ANIMACE PRO TITULEK --- */
+            @keyframes fadeIn {
+                from {
+                    opacity: 0;
+                    transform: translateY(6px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+                .youdrawit-container {
+            max-width: 660px;
+            margin: 40px auto;
+            padding: 0 16px;
+            box-sizing: border-box;
+            background-color: #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border-radius: 8px;
+            padding-bottom: 30px;
+        }
+        .youdrawit-container svg {
+            width: 100%;
+            max-width: 620px;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+            min-height: 400px; 
+            overflow: visible;
+        }
+
+        /* --- TYPOGRAFIE --- */
+        .youdrawit-container h2 {
+            padding-top: 20px;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 1.8rem;
+            color: #222;
+        }
+        .youdrawit-container .chart-title {
+            text-align: center;
+            font-weight: 500;
+            font-size: 1.1rem;
+            margin-bottom: 30px;
+            color: #555;
+        }
+        .youdrawit-container .guess-prompt {
+            text-align: center;
+            font-size: 1.3rem;
+            color: #2e2d2d; 
+            font-weight: 700;
+            margin-top: 15px;
+            line-height: 1.6;
+            letter-spacing: 0.4px; 
+        }
+        .youdrawit-container .guess-prompt .highlighted {
+            background-color: #f7483b;  /* tvoje nová červená */
+            color: #fff;                /* bílý text */
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+            letter-spacing: 0.4px;   /* 🔹 přidá jemné rozestupy */
+        }
+
+        /* --- STYLY GRAFU (D3.JS) --- */
+        .country-line {
+            fill: none;
+            stroke-width: 1.5;
+            opacity: 0.1; 
+            transition: opacity 0.3s;
+        }
+        .mystery-line {
+            stroke: #f7483b; 
+            stroke-width: 3.5;
+            opacity: 1;
+            fill: none; 
+        }
+        .guessed-line {
+            stroke-width: 2.5;
+            opacity: 0.9;
+            fill: none;
+        }
+        .tick line {
+            stroke: #e0e0e0;
+        }
+        .tick text {
+        fill: #555;
+        font-size: 14px;   /* původně bývá kolem 10–12 px */
+        font-weight: 500;
+        text-anchor: end;
+        dx: -4px;
+        }
+        .domain {
+            stroke: #ccc;
+            stroke-width: 1.5;
+        }
+        .y-grid line {
+            stroke: #f0f0f0;
+            stroke-width: 1;
+        }
+        .label-text {
+            font-size: 13px;
+            font-weight: 700;
+            text-shadow: 0 0 3px #fff, 0 0 3px #fff; 
+        }
+        .country-dot {
+            fill: currentColor;
+            stroke: #fff;
+            stroke-width: 2;
+        }
+
+        /* --- FORMULÁŘ A TLAČÍTKA --- */
+        .guess-form {
+            display: flex;
+            gap: 10px;
+            max-width: 620px;
+            margin: 20px auto 0 auto;
+            padding: 0 16px;
+        }
+        .guess-form input {
+            flex-grow: 1;
+            padding: 12px;
+            font-size: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        .guess-form button, #new-game-button {
+            padding: 12px 20px;
+            font-size: 1rem;
+            background-color: #1976d2; 
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            min-width: 120px;
+            transition: background-color 0.2s;
+            font-weight: 600;
+        }
+        .guess-form button:hover, #new-game-button:hover {
+            background-color: #1565c0;
+        }
+        .guess-form button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+                /* --- Desktop / tablet --- */
+        .select-mobile {
+        display: none;
+        }
+
+        /* --- Mobilní verze --- */
+        @media (max-width: 700px) {
+        .input-desktop {
+            display: none;
+        }
+        .select-mobile {
+            display: block;
+            flex-grow: 1;
+            padding: 12px;
+            font-size: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+            background-color: #fff;
+            cursor: pointer;
+            appearance: none; /* čistý vzhled bez nativní šipky */
+            background-image: url("data:image/svg+xml;utf8,<svg fill='%23888' height='14' viewBox='0 0 24 24' width='14' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/></svg>");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            background-size: 14px;
+        }
+        }
+
+        
+        /* --- VÝSLEDKOVÝ BOX --- */
+        #result-box {
+            max-width: 620px;
+            margin: 30px auto;
+            padding: 25px;
+            border-radius: 8px;
+            background-color: #e3f2fd; 
+            border-left: 5px solid #1976d2;
+            display: none;
+            line-height: 1.6;
+            color: #333;
+        }
+        #result-box h3 {
+            color: #1976d2;
+            margin-top: 0;
+            font-size: 1.4rem;
+        }
+        .correct-answer {
+            font-weight: 700;
+            color: #f7483b;
+        }
+        #result-box button {
+            margin-top: 20px;
+        }
+
+        /* --- Seznam tipů --- */
+        #guess-list {
+            max-width: 620px;
+            margin: 20px auto;
+            padding: 0 16px;
+        }
+        .guess-item {
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        .guess-item span:first-child {
+            font-weight: 600;
+            color: #444;
+        }
+        /* --- PULZUJÍCÍ LINKA --- */
+        @keyframes celebratePulse {
+        0% { stroke-width: 3.5; opacity: 1; }
+        50% { stroke-width: 6; opacity: 0.6; }
+        100% { stroke-width: 3.5; opacity: 1; }
+        }
+        .celebrate-line {
+        animation: celebratePulse 0.6s ease-in-out 3;
+        }
+
+        /* --- KONFETI EFEKT --- */
+        @keyframes fall {
+        to {
+            transform: translateY(100vh) rotate(720deg);
+            opacity: 0;
+        }
+        }
+        .confetti {
+        border-radius: 50%;
+        opacity: 0.9;
+        }
+
+        /* --- MODÁLNÍ OKNO --- */
+        .modal {
+        display: none;
+        position: fixed;
+        z-index: 999;
+        left: 0; top: 0;
+        width: 100%; height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        justify-content: center;
+        align-items: center;
+        }
+        .modal-content {
+        background-color: #fff;
+        border-radius: 12px;
+        max-width: 520px;
+        padding: 30px 40px;
+        text-align: center;
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.25);
+        animation: fadeInScale 0.4s ease-out;
+        }
+        @keyframes fadeInScale {
+        from { transform: scale(0.9); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
+        }
+        .modal-content h3 {
+        font-size: 1.6rem;
+        color: #222;
+        margin-top: 0;
+        }
+        .modal-content p {
+        font-size: 1rem;
+        color: #444;
+        line-height: 1.6;
+        }
+        .modal-content button {
+        margin-top: 20px;
+        padding: 10px 20px;
+        background-color: #1976d2;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 1rem;
+        cursor: pointer;
+        transition: background-color 0.2s;
+        }
+        .modal-content button:hover {
+        background-color: #1565c0;
+        }
+        .source-text {
+        display: block;
+        text-align: center;
+        font-size: 1rem;
+        color: #777;
+        margin-top: 10px;
+        }
+        .focus-line {
+        transition: opacity 0.2s ease;
+        }
+
+        .focus-dot {
+        transition: opacity 0.2s ease;
+        }
+
+        .focus-label text {
+        font-family: 'Segoe UI', sans-serif;
+        }
+        
+    </style>
+</head>
+<body>
+
+<div class="youdrawit-container">
+    <div class="title-wrapper">
+        <h2>Kdo jak rychle bohatne?</h2>
+        <p class="chart-subtitle">HDP na obyvatele (v tis. USD)</p>
+    </div>
+
+    <svg id="guess-chart" viewBox="0 0 620 520" preserveAspectRatio="xMinYMin meet" width="100%" height="100%"></svg>
+
+    <div class="guess-prompt">
+    Jaká země se skrývá pod <span class="highlighted">červenou linkou?</span>
+    </div>
+
+    <div class="guess-form">
+    <!-- 🖥️ Desktop / tablet -->
+    <input 
+        type="text" 
+        id="country-input" 
+        placeholder="🔍 Zadej název země" 
+        list="country-suggestions" 
+        class="input-desktop"
+    >
+    <datalist id="country-suggestions"></datalist>
+
+    <!-- 📱 Mobilní -->
+    <select id="country-select" class="select-mobile">
+        <option value="" disabled selected hidden>🔍 Vyber zemi</option>
+    </select>
+
+    <button id="guess-button">Hádej 1/5</button>
+    </div>
+
+    <div id="guess-list"></div>
+    <div id="result-box"></div>
+</div>
+
+<!-- Sem přidej modální okno -->
+<div id="result-modal" class="modal">
+  <div class="modal-content" id="modal-content"></div>
+</div>
+
+
+<script>
+    (function() {
+        const parseDate = d3.timeParse("%Y"); 
+        const MAX_GUESSES = 5;
+        let guessesMade = 0;
+        let gameOver = false;
+        
+        const d3Colors = d3.schemeSet1.slice(1);
+        const guessColors = d3.scaleOrdinal(d3Colors);
+        const HIGHLIGHT_COLOR = "#f7483b"; 
+        
+        
+        // 🔴 DATABÁZE DAT (VYGENEROVÁNO Z UŽIVATELEM DODANÝCH DAT)
+        const ALL_DATA_JSON = [
+            {
+                "country": "Česko",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 6573.2 }, { "Rok": 1997, "Hodnota": 6069.39 }, { "Rok": 1998, "Hodnota": 6526.6 }, 
+                    { "Rok": 1999, "Hodnota": 6377.62 }, { "Rok": 2000, "Hodnota": 6062.92 }, { "Rok": 2001, "Hodnota": 6669.07 }, 
+                    { "Rok": 2002, "Hodnota": 8101.26 }, { "Rok": 2003, "Hodnota": 9852.46 }, { "Rok": 2004, "Hodnota": 11782.55 }, 
+                    { "Rok": 2005, "Hodnota": 13442.49 }, { "Rok": 2006, "Hodnota": 15259.08 }, { "Rok": 2007, "Hodnota": 18452.65 }, 
+                    { "Rok": 2008, "Hodnota": 22774.7 }, { "Rok": 2009, "Hodnota": 19817.42 }, { "Rok": 2010, "Hodnota": 20160.44 }, 
+                    { "Rok": 2011, "Hodnota": 22049.11 }, { "Rok": 2012, "Hodnota": 20014.04 }, { "Rok": 2013, "Hodnota": 20260.5 }, 
+                    { "Rok": 2014, "Hodnota": 20038.42 }, { "Rok": 2015, "Hodnota": 17931.6 }, { "Rok": 2016, "Hodnota": 18753.97 }, 
+                    { "Rok": 2017, "Hodnota": 20913.2 }, { "Rok": 2018, "Hodnota": 23705.93 }, { "Rok": 2019, "Hodnota": 24062.72 }, 
+                    { "Rok": 2020, "Hodnota": 23472.89 }, { "Rok": 2021, "Hodnota": 27696.46 }, { "Rok": 2022, "Hodnota": 28282.22 }, 
+                    { "Rok": 2023, "Hodnota": 31591.18 }
+                ]
+            },
+            {
+                "country": "Albánie",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 1009.98 }, { "Rok": 1997, "Hodnota": 717.38 }, { "Rok": 1998, "Hodnota": 813.79 }, 
+                    { "Rok": 1999, "Hodnota": 1033.24 }, { "Rok": 2000, "Hodnota": 1126.68 }, { "Rok": 2001, "Hodnota": 1281.66 }, 
+                    { "Rok": 2002, "Hodnota": 1425.12 }, { "Rok": 2003, "Hodnota": 1846.12 }, { "Rok": 2004, "Hodnota": 2373.58 }, 
+                    { "Rok": 2005, "Hodnota": 2673.79 }, { "Rok": 2006, "Hodnota": 2972.74 }, { "Rok": 2007, "Hodnota": 3595.04 }, 
+                    { "Rok": 2008, "Hodnota": 4370.54 }, { "Rok": 2009, "Hodnota": 4114.13 }, { "Rok": 2010, "Hodnota": 4094.35 }, 
+                    { "Rok": 2011, "Hodnota": 4437.14 }, { "Rok": 2012, "Hodnota": 4247.63 }, { "Rok": 2013, "Hodnota": 4413.06 }, 
+                    { "Rok": 2014, "Hodnota": 4578.63 }, { "Rok": 2015, "Hodnota": 3952.8 }, { "Rok": 2016, "Hodnota": 4124.06 }, 
+                    { "Rok": 2017, "Hodnota": 4531.03 }, { "Rok": 2018, "Hodnota": 5365.49 }, { "Rok": 2019, "Hodnota": 5460.43 }, 
+                    { "Rok": 2020, "Hodnota": 5370.78 }, { "Rok": 2021, "Hodnota": 6413.28 }, { "Rok": 2022, "Hodnota": 6846.43 }, 
+                    { "Rok": 2023, "Hodnota": 8575.17 }
+                ]
+            },
+            {
+                "country": "Argentina",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 7663.21 }, { "Rok": 1997, "Hodnota": 8146.79 }, { "Rok": 1998, "Hodnota": 8218.99 }, 
+                    { "Rok": 1999, "Hodnota": 7705.54 }, { "Rok": 2000, "Hodnota": 7637.01 }, { "Rok": 2001, "Hodnota": 7141.48 }, 
+                    { "Rok": 2002, "Hodnota": 2569.7 }, { "Rok": 2003, "Hodnota": 3320.48 }, { "Rok": 2004, "Hodnota": 4242.02 }, 
+                    { "Rok": 2005, "Hodnota": 5067.65 }, { "Rok": 2006, "Hodnota": 5869.38 }, { "Rok": 2007, "Hodnota": 7185.25 }, 
+                    { "Rok": 2008, "Hodnota": 8944.11 }, { "Rok": 2009, "Hodnota": 8150.24 }, { "Rok": 2010, "Hodnota": 10260.13 }, 
+                    { "Rok": 2011, "Hodnota": 12704.28 }, { "Rok": 2012, "Hodnota": 12949.72 }, { "Rok": 2013, "Hodnota": 12963.68 }, 
+                    { "Rok": 2014, "Hodnota": 12233.14 }, { "Rok": 2015, "Hodnota": 13679.63 }, { "Rok": 2016, "Hodnota": 12699.96 }, 
+                    { "Rok": 2017, "Hodnota": 14532.5 }, { "Rok": 2018, "Hodnota": 11752.8 }, { "Rok": 2019, "Hodnota": 9955.97 }, 
+                    { "Rok": 2020, "Hodnota": 8535.6 }, { "Rok": 2021, "Hodnota": 10738.02 }, { "Rok": 2022, "Hodnota": 13935.68 }, 
+                    { "Rok": 2023, "Hodnota": 14187.48 }
+                ]
+            },
+            {
+                "country": "Belgie",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 27489.56 }, { "Rok": 1997, "Hodnota": 24820.94 }, { "Rok": 1998, "Hodnota": 25338.44 }, 
+                    { "Rok": 1999, "Hodnota": 25252.8 }, { "Rok": 2000, "Hodnota": 23098.89 }, { "Rok": 2001, "Hodnota": 23015.07 }, 
+                    { "Rok": 2002, "Hodnota": 25006.19 }, { "Rok": 2003, "Hodnota": 30655.21 }, { "Rok": 2004, "Hodnota": 35429.41 }, 
+                    { "Rok": 2005, "Hodnota": 36809.7 }, { "Rok": 2006, "Hodnota": 38705.11 }, { "Rok": 2007, "Hodnota": 44319.17 }, 
+                    { "Rok": 2008, "Hodnota": 48303.4 }, { "Rok": 2009, "Hodnota": 44923.34 }, { "Rok": 2010, "Hodnota": 44197.39 }, 
+                    { "Rok": 2011, "Hodnota": 47760.83 }, { "Rok": 2012, "Hodnota": 44874.17 }, { "Rok": 2013, "Hodnota": 46964.59 }, 
+                    { "Rok": 2014, "Hodnota": 47995.78 }, { "Rok": 2015, "Hodnota": 40893.8 }, { "Rok": 2016, "Hodnota": 41854.55 }, 
+                    { "Rok": 2017, "Hodnota": 44035.32 }, { "Rok": 2018, "Hodnota": 47487.21 }, { "Rok": 2019, "Hodnota": 46716.62 }, 
+                    { "Rok": 2020, "Hodnota": 45906.29 }, { "Rok": 2021, "Hodnota": 51655.79 }, { "Rok": 2022, "Hodnota": 50807.2 }, 
+                    { "Rok": 2023, "Hodnota": 54700.91 }
+                ]
+            },
+            {
+                "country": "Rumunsko",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 1633.01 }, { "Rok": 1997, "Hodnota": 1577.34 }, { "Rok": 1998, "Hodnota": 1852.55 }, 
+                    { "Rok": 1999, "Hodnota": 1599.91 }, { "Rok": 2000, "Hodnota": 1659.93 }, { "Rok": 2001, "Hodnota": 1825.19 }, 
+                    { "Rok": 2002, "Hodnota": 2119.86 }, { "Rok": 2003, "Hodnota": 2679.41 }, { "Rok": 2004, "Hodnota": 3494.99 }, 
+                    { "Rok": 2005, "Hodnota": 4618.0 }, { "Rok": 2006, "Hodnota": 5757.53 }, { "Rok": 2007, "Hodnota": 8360.34 }, 
+                    { "Rok": 2008, "Hodnota": 10435.16 }, { "Rok": 2009, "Hodnota": 8548.45 }, { "Rok": 2010, "Hodnota": 8399.54 }, 
+                    { "Rok": 2011, "Hodnota": 9560.68 }, { "Rok": 2012, "Hodnota": 8929.95 }, { "Rok": 2013, "Hodnota": 9497.67 }, 
+                    { "Rok": 2014, "Hodnota": 10031.77 }, { "Rok": 2015, "Hodnota": 8977.02 }, { "Rok": 2016, "Hodnota": 9404.54 }, 
+                    { "Rok": 2017, "Hodnota": 10727.98 }, { "Rok": 2018, "Hodnota": 12502.26 }, { "Rok": 2019, "Hodnota": 12992.03 }, 
+                    { "Rok": 2020, "Hodnota": 13082.3 }, { "Rok": 2021, "Hodnota": 14986.79 }, { "Rok": 2022, "Hodnota": 15557.88 }, 
+                    { "Rok": 2023, "Hodnota": 18404.27 }
+                ]
+            },
+            {
+                "country": "Rusko",
+                "data": [
+                    { "Rok": 1996, "Hodnota": 2643.93 },
+                    { "Rok": 1997, "Hodnota": 2737.57 },
+                    { "Rok": 1998, "Hodnota": 1834.86 },
+                    { "Rok": 1999, "Hodnota": 1330.76 },
+                    { "Rok": 2000, "Hodnota": 1771.59 },
+                    { "Rok": 2001, "Hodnota": 2100.35 },
+                    { "Rok": 2002, "Hodnota": 2377.53 },
+                    { "Rok": 2003, "Hodnota": 2975.12 },
+                    { "Rok": 2004, "Hodnota": 4102.36 },
+                    { "Rok": 2005, "Hodnota": 5323.46 },
+                    { "Rok": 2006, "Hodnota": 6920.20 },
+                    { "Rok": 2007, "Hodnota": 9101.24 },
+                    { "Rok": 2008, "Hodnota": 11635.28 },
+                    { "Rok": 2009, "Hodnota": 8562.82 },
+                    { "Rok": 2010, "Hodnota": 10674.99 },
+                    { "Rok": 2011, "Hodnota": 14305.33 },
+                    { "Rok": 2012, "Hodnota": 15401.85 },
+                    { "Rok": 2013, "Hodnota": 15941.45 },
+                    { "Rok": 2014, "Hodnota": 14055.47 },
+                    { "Rok": 2015, "Hodnota": 9277.71 },
+                    { "Rok": 2016, "Hodnota": 8663.16 },
+                    { "Rok": 2017, "Hodnota": 10658.91 },
+                    { "Rok": 2018, "Hodnota": 11211.89 },
+                    { "Rok": 2019, "Hodnota": 11447.70 },
+                    { "Rok": 2020, "Hodnota": 10108.33 },
+                    { "Rok": 2021, "Hodnota": 12521.52 },
+                    { "Rok": 2022, "Hodnota": 15445.24 },
+                    { "Rok": 2023, "Hodnota": 13817.05 }
+                ]
+            }
+        ];
+        
+        const CORRECT_COUNTRY = 'Rumunsko';
+        const CORRECT_EXPLANATION = ` 
+        Počáteční HDP na obyvatele (přibližně $1 600 v roce 1996) byl nejnižší ze všech srovnávaných zemí. 
+        Nicméně, díky silnému a konzistentnímu růstu (částečně taženému vstupem do EU) 
+        se HDP zvýšilo na více než $18 400 do roku 2023. 
+        Tento vývoj ukazuje na masivní konvergenci a ekonomický pokrok v postkomunistickém období.
+        <br><br>
+        <span class="source-text">Zdroj dat: Světová banka</span>
+        `;
+
+
+        const countryNames = ALL_DATA_JSON.map(d => d.country);
+
+        // --- ZÁKLADNÍ NASTAVENÍ GRAFU ---
+        let margin = { top: 30, right: 30, bottom: 60, left: 50 };
+        let width, height, svgGroup, x, y;
+        
+        const getCountryData = (countryName) => ALL_DATA_JSON.find(d => d.country === countryName);
+        
+        function drawChart() {
+            const svgElement = document.getElementById("guess-chart");
+            d3.select(svgElement).selectAll("*").remove();
+
+            const currentSvgWidth = svgElement.getBoundingClientRect().width;
+            width = currentSvgWidth - margin.left - margin.right;
+            let heightRatio = window.innerWidth < 500 ? 1.5 : 0.75;
+            height = (currentSvgWidth * heightRatio) - margin.top - margin.bottom;
+
+            d3.select(svgElement)
+                .attr("viewBox", `0 0 ${currentSvgWidth} ${currentSvgWidth * heightRatio}`)
+                .attr("preserveAspectRatio", "xMinYMin meet");
+
+            svgGroup = d3.select(svgElement)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // --- Osy ---
+            x = d3.scaleTime()
+                .domain([parseDate(1996), parseDate(2025)])
+                .range([0, width]);
+
+            y = d3.scaleLinear()
+                .domain([0, 60000])
+                .range([height, 0]);
+
+            const yAxisFormat = d => `${(d / 1000).toFixed(0)} tis. USD`;
+
+            svgGroup.append("g")
+                .attr("transform", `translate(0,${height})`)
+                .call(d3.axisBottom(x).tickFormat(d3.timeFormat("%Y")).ticks(d3.timeYear.every(5)));
+
+            // 🎯 Definuj konkrétní hodnoty pro osu i grid
+            const yTickValues = [0, 20000, 40000, 60000];
+
+            // 🧭 Osa Y s pevně danými hodnotami
+            svgGroup.append("g")
+            .call(
+                d3.axisLeft(y)
+                .tickValues(yTickValues)
+                .tickFormat(d => `${(d / 1000).toFixed(0)} tis.`)
+            )
+            .selectAll("text")
+            .attr("dx", "-6"); // ← jemný posun doleva (větší mezera)
+
+            // ⚙️ Grid — sladěný s osou Y
+            svgGroup.append("g")
+            .attr("class", "y-grid")
+            .call(
+                d3.axisLeft(y)
+                .tickValues(yTickValues)
+                .tickSize(-width)  // čáry přes celý graf
+                .tickFormat("")    // bez popisků
+            )
+            .selectAll("line")
+            .attr("stroke", "#eee")
+            .attr("stroke-dasharray", "3,3");
+
+            // Odstraníme obrys (svislou čáru vlevo)
+            svgGroup.selectAll(".y-grid path").remove();
+
+
+            // --- Line generator s plynulejší křivkou ---
+            const line = d3.line()
+                .x(d => x(parseDate(d.Rok)))
+                .y(d => y(d.Hodnota))
+                .defined(d => d.Hodnota !== null)
+                .curve(d3.curveCatmullRom.alpha(0.5)); // jemnější průběh
+
+            // --- 🩶 Šedé linky všech ostatních zemí ---
+            ALL_DATA_JSON.forEach(d => {
+                if (d.country !== CORRECT_COUNTRY) {
+                    svgGroup.append("path")
+                        .datum(d.data)
+                        .attr("class", "country-line")
+                        .attr("d", line)
+                        .attr("stroke", "#363433")     // tmavší šedá
+                        .attr("stroke-width", 2.4)     // silnější
+                        .attr("fill", "none")
+                        .attr("opacity", 0.85);        // dobře viditelné
+                }
+            });
+
+
+// --- ❤️ Červená animovaná mystery line s diagonálním gradientem ---
+            const mysteryData = getCountryData(CORRECT_COUNTRY).data;
+            const lastPoint = mysteryData[mysteryData.length - 1];
+
+            // 🎨 Definice gradientu
+            const gradient = svgGroup.append("defs")
+            .append("linearGradient")
+            .attr("id", "redGradient")
+            .attr("x1", "0%")
+            .attr("y1", "100%")
+            .attr("x2", "100%")
+            .attr("y2", "0%");
+
+            gradient.append("stop")
+            .attr("offset", "0%")
+            .attr("stop-color", "#f86a5f");
+            gradient.append("stop")
+            .attr("offset", "100%")
+            .attr("stop-color", "#f7483b");
+
+            // 💫 Definice jemného stínu
+            const filter = svgGroup.select("defs")
+            .append("filter")
+            .attr("id", "softShadow")
+            .attr("x", "-20%")
+            .attr("y", "-20%")
+            .attr("width", "150%")
+            .attr("height", "150%");
+
+            filter.append("feDropShadow")
+            .attr("dx", 0.8)     // posun stínu na X
+            .attr("dy", 1.2)     // posun na Y
+            .attr("stdDeviation", 1.2)  // rozmazání
+            .attr("flood-color", "#000")
+            .attr("flood-opacity", 0.25);
+
+            // 🟥 Červená čára s přechodem
+            const redPath = svgGroup.append("path")
+            .datum(mysteryData)
+            .attr("class", "mystery-line")
+            .attr("stroke", "url(#redGradient)")
+            .attr("fill", "none")
+            .attr("stroke-width", 3.5)
+            .attr("filter", "url(#softShadow)")  // 🌟 použije stín
+            .attr("d", line);
+
+            // 🧭 Tooltip container
+            const tooltip = d3.select(".youdrawit-container")
+            .append("div")
+            .attr("class", "tooltip")
+            .style("position", "absolute")
+            .style("background", "white")
+            .style("border", "1px solid #ddd")
+            .style("border-radius", "6px")
+            .style("padding", "6px 10px")
+            .style("font-size", "13px")
+            .style("color", "#333")
+            .style("box-shadow", "0 2px 8px rgba(0,0,0,0.1)")
+            .style("pointer-events", "none")
+            .style("opacity", 0);
+
+            // 🟢 Overlay pro interakci (neviditelný, ale zachytává pohyb myši)
+            svgGroup.append("rect")
+            .attr("width", width)
+            .attr("height", height)
+            .style("fill", "none")
+            .style("pointer-events", "all")
+            .on("mousemove", (event) => {
+                const [mouseX] = d3.pointer(event);
+                const bisect = d3.bisector(d => parseDate(d.Rok)).left;
+                const x0 = x.invert(mouseX);
+                const i = bisect(mysteryData, x0, 1);
+                const d0 = mysteryData[i - 1];
+                const d1 = mysteryData[i];
+                const d = x0 - parseDate(d0.Rok) > parseDate(d1.Rok) - x0 ? d1 : d0;
+
+                tooltip.transition().duration(100).style("opacity", 1);
+                tooltip.html(`
+                    <strong>${d.Rok}</strong><br>
+                    ${d.Hodnota.toLocaleString("cs-CZ")} USD
+                `)
+                .style("left", (event.pageX + 15) + "px")
+                .style("top", (event.pageY - 28) + "px");
+            })
+            .on("mouseleave", () => {
+                tooltip.transition().duration(200).style("opacity", 0);
+            });
+
+            const totalLength = redPath.node().getTotalLength();
+
+            redPath
+                .attr("stroke-dasharray", `${totalLength} ${totalLength}`)
+                .attr("stroke-dashoffset", totalLength)
+                .transition()
+                .duration(2500)
+                .ease(d3.easeCubicOut)
+                .attr("stroke-dashoffset", 0);
+
+            // --- ✨ Po dokončení animace přidat label a tečku ---
+            redPath.transition().delay(2500).on("end", () => {
+                svgGroup.append("text")
+                    .attr("x", x(parseDate(lastPoint.Rok)) + 8)
+                    .attr("y", y(lastPoint.Hodnota) + 5)
+                    .attr("text-anchor", "start")
+                    .style("fill", HIGHLIGHT_COLOR)
+                    .style("font-size", "20px")  // 👈 zvětšení otazníku
+                    .attr("class", "label-text")
+                    .text("?");
+
+                svgGroup.append("circle")
+                    .attr("cx", x(parseDate(lastPoint.Rok)))
+                    .attr("cy", y(lastPoint.Hodnota))
+                    .attr("r", 5)
+                    .attr("class", "country-dot")
+                    .style("fill", HIGHLIGHT_COLOR);
+            });
+            // 🟡 Tooltip pro červenou linku ve stylu Our World in Data
+            const focusLine = svgGroup.append("line")
+            .attr("class", "focus-line")
+            .attr("stroke", "#999")
+            .attr("stroke-dasharray", "3,3")
+            .attr("stroke-width", 1)
+            .style("opacity", 0);
+
+            const focusDot = svgGroup.append("circle")
+            .attr("class", "focus-dot")
+            .attr("r", 5)
+            .attr("fill", HIGHLIGHT_COLOR)
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 2)
+            .style("opacity", 0);
+
+            const focusLabel = svgGroup.append("g")
+            .attr("class", "focus-label")
+            .style("opacity", 0);
+
+            focusLabel.append("rect")
+                .attr("rx", 6)
+                .attr("ry", 6)
+                .attr("fill", "rgba(255, 255, 255, 0.85)")  // 🔹 poloprůhledné bílé pozadí
+                .attr("stroke", "none")                      // 🔹 bez červeného rámečku
+                .attr("height", 28)
+                .attr("width", 64)
+                .attr("y", -20)
+                .attr("x", 10)
+                .style("filter", "drop-shadow(0px 1px 2px rgba(0,0,0,0.15))");
+
+            focusLabel.append("text")
+                .attr("x", 42)
+                .attr("y", -4)
+                .attr("text-anchor", "middle")
+                .attr("alignment-baseline", "middle")
+                .attr("fill", HIGHLIGHT_COLOR)   // zůstává červený text
+                .attr("font-weight", "700")
+                .attr("font-size", "13px");
+
+            // 🎯 Overlay pro interakci
+            svgGroup.append("rect")
+            .attr("width", width)
+            .attr("height", height)
+            .style("fill", "none")
+            .style("pointer-events", "all")
+            .on("mousemove", (event) => {
+                const [mouseX] = d3.pointer(event);
+                const bisect = d3.bisector(d => parseDate(d.Rok)).left;
+                const x0 = x.invert(mouseX);
+                const i = bisect(mysteryData, x0, 1);
+                const d0 = mysteryData[i - 1];
+                const d1 = mysteryData[i];
+                const d = x0 - parseDate(d0.Rok) > parseDate(d1.Rok) - x0 ? d1 : d0;
+
+                // Aktualizuj prvky
+                focusLine
+                    .attr("x1", x(parseDate(d.Rok)))
+                    .attr("x2", x(parseDate(d.Rok)))
+                    .attr("y1", 0)
+                    .attr("y2", height)
+                    .style("opacity", 0.5);
+
+                focusDot
+                    .attr("cx", x(parseDate(d.Rok)))
+                    .attr("cy", y(d.Hodnota))
+                    .style("opacity", 1);
+
+                focusLabel
+                    .attr("transform", `translate(${x(parseDate(d.Rok))},${y(d.Hodnota)})`)
+                    .style("opacity", 1);
+                
+                focusLabel.select("text")
+                    .text(`${(d.Hodnota / 1000).toFixed(1).replace('.', ',')} tis.`);
+            })
+            .on("mouseleave", () => {
+                focusLine.style("opacity", 0);
+                focusDot.style("opacity", 0);
+                focusLabel.style("opacity", 0);
+            });
+
+        }
+
+        
+        // --- FUNKCE PRO INTERAKCI ---
+        
+        let guessList = [];
+
+        function updateGuessList() {
+             const guessListDiv = d3.select("#guess-list");
+             guessListDiv.selectAll("*").remove();
+             
+             if (guessesMade > 0) {
+                 guessList.slice().reverse().forEach((guess, index) => {
+                     const originalIndex = guessesMade - 1 - index; 
+                     const color = guess.correct ? HIGHLIGHT_COLOR : guessColors(originalIndex);
+                     
+                     guessListDiv.append("div")
+                         .attr("class", "guess-item")
+                         .style("border-left", `5px solid ${color}`)
+                         .html(`<span>${originalIndex + 1}. ${guess.country}</span> 
+                                 <span style="color: ${color};">${guess.correct ? "✓ Správně!" : "✕ Špatně"}</span>`);
+                 });
+             }
+        }
+        
+        function drawGuessLine(countryName, isCorrect) {
+            const data = getCountryData(countryName).data;
+            const color = isCorrect ? HIGHLIGHT_COLOR : guessColors(guessesMade - 1);
+
+            const line = d3.line()
+                .x(d => x(parseDate(d.Rok)))
+                .y(d => y(d.Hodnota))
+                .defined(d => d.Hodnota !== null)
+                .curve(d3.curveCatmullRom.alpha(0.5)); // plynulé křivky, stejné jako hlavní
+
+            // 🩵 Jemnější čára pro tipy
+            const path = svgGroup.append("path")
+                .datum(data)
+                .attr("class", "guessed-line")
+                .attr("fill", "none")
+                .attr("stroke", color)
+                .attr("stroke-width", isCorrect ? 3.5 : 1.8) // červená silnější, ostatní jemnější
+                .attr("opacity", isCorrect ? 0.95 : 0.8)
+                .attr("d", line);
+
+            // ✨ Animace vykreslení
+            const totalLength = path.node().getTotalLength();
+            path
+                .attr("stroke-dasharray", `${totalLength} ${totalLength}`)
+                .attr("stroke-dashoffset", totalLength)
+                .transition()
+                .duration(1800)
+                .ease(d3.easeCubicOut)
+                .attr("stroke-dashoffset", 0);
+
+            // 🟢 Po animaci přidej tečku a zkratku země
+            const lastPoint = data[data.length - 1];
+            path.transition().delay(1800).on("end", () => {
+                svgGroup.append("circle")
+                    .attr("cx", x(parseDate(lastPoint.Rok)))
+                    .attr("cy", y(lastPoint.Hodnota))
+                    .attr("r", isCorrect ? 5 : 4)
+                    .attr("class", "country-dot")
+                    .style("fill", color);
+
+                svgGroup.append("text")
+                    .attr("x", x(parseDate(lastPoint.Rok)) + 8)
+                    .attr("y", y(lastPoint.Hodnota) + 5)
+                    .attr("text-anchor", "start")
+                    .attr("class", "label-text")
+                    .style("fill", color)
+                    .style("font-size", isCorrect ? "13px" : "12px")
+                    .text(countryName.substring(0, 3).toUpperCase());
+            });
+        }
+
+
+
+        function endGame(won) {
+            gameOver = true;
+            d3.select("#guess-button").attr("disabled", true).text("Konec hry");
+            d3.select("#country-input").attr("disabled", true).property("value", "");
+
+            const modal = document.getElementById("result-modal");
+            const modalContent = document.getElementById("modal-content");
+            modal.style.display = "flex";
+
+            if (won) {
+                // --- 🥳 ANIMACE OSLAVY ---
+                d3.select("#mystery-line").classed("celebrate-line", true);
+
+                // --- 🎊 Jednoduchý konfeti efekt ---
+                for (let i = 0; i < 80; i++) {
+                    const confetti = document.createElement("div");
+                    confetti.classList.add("confetti");
+                    document.body.appendChild(confetti);
+
+                    const size = Math.random() * 6 + 4; // 4–10 px
+                    const left = Math.random() * window.innerWidth;
+                    const hue = Math.random() * 360;
+                    const duration = Math.random() * 1.5 + 1.5; // 1.5–3s
+
+                    confetti.style.width = `${size}px`;
+                    confetti.style.height = `${size}px`;
+                    confetti.style.left = `${left}px`;
+                    confetti.style.backgroundColor = `hsl(${hue}, 80%, 60%)`;
+                    confetti.style.animation = `fall ${duration}s ease-out forwards`;
+                    confetti.style.position = "fixed";
+                    confetti.style.top = "-10px";
+                    confetti.style.zIndex = 9999;
+
+                    setTimeout(() => confetti.remove(), duration * 1000);
+                }
+
+                // --- 🪩 MODÁLNÍ OBSAH ---
+                modalContent.innerHTML = `
+                    <h3>🎉 Trefil jsi to! 🎉</h3>
+                    <p>Správná odpověď byla <strong>${CORRECT_COUNTRY}</strong>.</p>
+                    <p>${CORRECT_EXPLANATION}</p>
+                    <button onclick="window.initializeGame(); document.getElementById('result-modal').style.display='none';">
+                    Nová hra
+                    </button>
+                `;
+
+            } else {
+                // --- PRO PŘÍPAD PROHRY ---
+                const isCorrectGuessed = guessList.some(g => g.country === CORRECT_COUNTRY && g.correct);
+                if (!isCorrectGuessed) drawGuessLine(CORRECT_COUNTRY, true);
+
+                modalContent.innerHTML = `
+                    <h3>❌ Bohužel, dneska to nevyšlo...</h3>
+                    <p>Správná odpověď byla <strong>${CORRECT_COUNTRY}</strong>.</p>
+                    <p>${CORRECT_EXPLANATION}</p>
+                    <button onclick="window.initializeGame()">Zkus znovu</button>
+                `;
+            }
+
+            // Zavření modálu po kliknutí mimo
+            modal.onclick = (e) => {
+                if (e.target === modal) modal.style.display = "none";
+            };
+        }
+
+        
+        function handleGuess() {
+            if (gameOver) return;
+
+            // 🧭 Rozlišíme vstup podle zařízení
+            let guessedCountry = "";
+
+            if (window.innerWidth > 700) {
+                // 🖥️ Desktop – čte z inputu s našeptáváním
+                guessedCountry = document.getElementById("country-input").value.trim();
+            } else {
+                // 📱 Mobil – čte ze selectu
+                guessedCountry = document.getElementById("country-select").value;
+            }
+
+            // Pokud není nic vybráno nebo napsáno
+            if (!guessedCountry) return;
+
+            // Ověření, že zadaná země existuje v datech
+            const countryMatch = ALL_DATA_JSON.find(
+                d => d.country.toLowerCase() === guessedCountry.toLowerCase()
+            );
+
+            if (!countryMatch) {
+                alert("Prosím zadej platnou zemi ze seznamu.");
+                return;
+            }
+
+            // Ověření, zda už nebyla hádaná
+            if (guessList.some(g => g.country.toLowerCase() === countryMatch.country.toLowerCase())) {
+                alert("Tuto zemi jsi již hádal. Zkus jinou.");
+                return;
+            }
+
+            // 🔍 Vyhodnocení tipu
+            const isCorrect = countryMatch.country === CORRECT_COUNTRY;
+            guessesMade++;
+            guessList.push({ country: countryMatch.country, correct: isCorrect });
+
+            if (!isCorrect) {
+                drawGuessLine(countryMatch.country, false);
+            }
+
+            updateGuessList();
+
+            // 🎯 Výsledek
+            if (isCorrect) {
+                endGame(true);
+            } else if (guessesMade >= MAX_GUESSES) {
+                endGame(false);
+            } else {
+                d3.select("#guess-button").text(`Hádej ${guessesMade + 1}/${MAX_GUESSES}`);
+            }
+
+            // 🧹 Reset políčka po hádání
+            const inputElement = document.getElementById("country-input");
+            const selectElement = document.getElementById("country-select");
+            if (inputElement) inputElement.value = "";
+            if (selectElement) selectElement.value = "";
+        }
+
+        
+        // --- INICIALIZACE HRY ---
+        function initializeGame() {
+            guessesMade = 0;
+            gameOver = false;
+            guessList = [];
+            
+            d3.select("#result-box").style.display = "none";
+            d3.select("#guess-button").attr("disabled", null).text(`Hádej 1/${MAX_GUESSES}`);
+            d3.select("#country-input").attr("disabled", null);
+            d3.select("#guess-list").selectAll("*").remove(); 
+
+            drawChart();
+            
+            // --- Naplnění obou polí (input i select) ---
+            const datalist = d3.select("#country-suggestions");
+            datalist.selectAll("option").remove(); 
+            countryNames.forEach(country => {
+            datalist.append("option").attr("value", country);
+            });
+
+            const select = d3.select("#country-select");
+            select.selectAll("option:not([disabled])").remove(); 
+            countryNames.forEach(country => {
+            select.append("option").attr("value", country).text(country);
+            });
+
+            d3.select("#guess-button").on("click", handleGuess);
+            
+            d3.select("#country-input").on("keydown", function(event) {
+                if (event.key === "Enter") {
+                    event.preventDefault(); 
+                    handleGuess();
+                }
+            });
+        }
+        
+        // Zpřístupníme funkci initializeGame globálně, aby ji vidělo tlačítko "Nová hra"
+        window.initializeGame = initializeGame;
+        
+        document.addEventListener("DOMContentLoaded", initializeGame);
+
+    })();
+</script>
+</body>
+</html>
